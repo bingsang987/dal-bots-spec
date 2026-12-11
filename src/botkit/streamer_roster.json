@@ -26,6 +26,10 @@
     {"name": "류시호", "owner": "main-only", "group": "ACAXIA", "chzzk_channel_id": "f36320c432d9f06095ce2cfbbf681c26", "main_cat_id": "SAzDuasD4V6F"},
     {"name": "비올레타 모네", "owner": "main-only", "group": "ACAXIA", "chzzk_channel_id": "5c897b3e639045ca6e314bbaff991f73", "main_cat_id": "ZkVKJwBqR6Ar", "youtube_channel_id": "UCB92N2VKhlyqWm9bFB3xpgQ", "strip": ["[^\\s가-힣A-Za-z0-9()\\[\\]]*\\([^()가-힣A-Za-z0-9]*\\)(?:\\s*[^\\s가-힣A-Za-z0-9()\\[\\]+:!?~.,&/-]+)*", "\\|[^가-힣A-Za-z0-9]*$", "(?<!\\S)-?[ෆ♡]+(?!\\S)", "\\[\\s*([^\\]]+?)\\s*\\]\\s*(?=\\1)"]},
     {"name": "포포포포", "owner": "main-only", "group": "ACAXIA", "chzzk_channel_id": "3e3781d3bd20dadc2f6f6d5d30091195", "main_cat_id": "UtnJjiDYT2Ll", "youtube_channel_id": "UC2w7ekaQwx-gocvbqD0M2Pg"},
-    {"name": "하시요", "owner": "main-only", "group": "ACAXIA", "chzzk_channel_id": "b33c957eac9335d38e4043c3dca97675", "main_cat_id": "khCWkbKFBrUU"}
+    {"name": "하시요", "owner": "main-only", "group": "ACAXIA", "chzzk_channel_id": "b33c957eac9335d38e4043c3dca97675", "main_cat_id": "khCWkbKFBrUU"},
+    {"name": "지유", "owner": "main-only", "group": "LYMSLT", "chzzk_channel_id": "d49ea46669f01de0bad6dbeb197c14fd", "main_cat_id": "5waxEm38FdtD"},
+    {"name": "채린", "owner": "main-only", "group": "LYMSLT", "chzzk_channel_id": "10c977b83435df8a3f216b4f81e6bf13", "main_cat_id": "xiWc9LdE2nqz"},
+    {"name": "카야", "owner": "main-only", "group": "LYMSLT", "chzzk_channel_id": "ddcb26d75f28402d77bfc943c4aed575", "main_cat_id": "ay-LUn1U-amS"},
+    {"name": "영영", "owner": "main-only", "group": "LYMSLT", "chzzk_channel_id": "933988403fe8a6b724920aee3e190dfe", "main_cat_id": "WLdQ_QVAJ7m5"}
   ]
 }
