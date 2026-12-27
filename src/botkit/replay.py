@@ -382,6 +382,31 @@ def event_day(ev: dict) -> str:
     return kst_date(ms) if ev.get("allDay") else effective_day(ms)
 
 
+LONG_EVENT_MS = 12 * 3_600_000   # 이보다 긴 일정 = 노방종처럼 길게 잡아 둔 한 방송(보통 일정은 시작=종료)
+
+
+def long_span(ev: dict) -> Optional[tuple[int, int]]:
+    """길게 잡아 둔 일정(종일 제외, 12시간 이상)의 (시작, 종료) ms. 보통 일정이면 None."""
+    end = ev.get("end")
+    if ev.get("allDay") or not ev.get("start") or not end:
+        return None
+    s, e = _ev_ms(ev), _ev_ms({"start": end})
+    return (s, e) if e - s >= LONG_EVENT_MS else None
+
+
+def long_event_at(events: Iterable[dict], ms: int, *, lead_ms: int = 3_600_000) -> Optional[dict]:
+    """그 시각에 진행 중이던 긴 일정(시작 1시간 전부터). 노방종 중간에 방송을 껐다 켠 것도 그 일정 몫이다."""
+    hits = [ev for ev in events if (sp := long_span(ev)) and sp[0] - lead_ms <= ms < sp[1]]
+    return max(hits, key=_ev_ms, default=None)
+
+
+def _long_event_on(events: Iterable[dict], date: str) -> Optional[dict]:
+    """그 방송일을 덮는 하루 넘는 일정. 시각 없는 다시보기(날짜만 앎)용이라 24시간 이상만 본다."""
+    hits = [ev for ev in events if (sp := long_span(ev)) and sp[1] - sp[0] >= 86_400_000
+            and effective_day(sp[0]) <= date <= effective_day(sp[1] - 1)]
+    return max(hits, key=_ev_ms, default=None)
+
+
 def _day_shift(date: str, n: int) -> str:
     return (datetime.strptime(date, "%Y-%m-%d") + timedelta(days=n)).strftime("%Y-%m-%d")
 
@@ -424,6 +449,7 @@ def plan(events: Iterable[dict], replays: Iterable[Replay], *, now_ms: int, sinc
         groups.setdefault(ev["id"], Action(ev, date)).replays.append(r)
 
     by_id = {e["id"]: e for evs_ in cands.values() for e in evs_ if e.get("id")}
+    all_evs = list(by_id.values())
     for date, reps in sorted(by_date.items()):
         timed = [r for r in reps if r.start_ms]
         reps = sorted(timed or reps, key=lambda r: (r.start_ms or 0, r.published_ms))
@@ -434,6 +460,10 @@ def plan(events: Iterable[dict], replays: Iterable[Replay], *, now_ms: int, sinc
                 home = by_id.get(placed[r.video_id])
                 if home is not None:
                     put(home, event_day(home), r)
+                continue
+            long_ev = long_event_at(all_evs, r.start_ms) if r.start_ms else None
+            if long_ev is not None:
+                put(long_ev, event_day(long_ev), r)
                 continue
             if r.start_ms or not r.length_s or not durations:
                 rest.append(r)
@@ -453,6 +483,8 @@ def plan(events: Iterable[dict], replays: Iterable[Replay], *, now_ms: int, sinc
                 rest.append(r)
         if not rest:
             continue
+        if not evs and (long_ev := _long_event_on(all_evs, date)) is not None:
+            evs = [long_ev]   # 노방종 둘째 날 이후 다시보기 — 새 일정을 만들지 않고 그 일정에
         if not evs:
             if all(r.video_id in applied_ids for r in rest):
                 continue
@@ -551,7 +583,8 @@ def plan_live(events: Iterable[dict], recs: Iterable[LiveRec], *, now_ms: int, s
         if r.open_ms < since_ms or not r.close_ms or r.close_ms > now_ms:
             continue
         day = effective_day(r.open_ms)
-        evs = cands.get(day)
+        long_ev = long_event_at((e for es in cands.values() for e in es), r.open_ms)
+        evs = [long_ev] if long_ev is not None else cands.get(day)
         if evs:
             timed = [e for e in evs if not e.get("allDay")] or evs
             ev = min(timed, key=lambda e: abs(_ev_ms(e) - r.open_ms))

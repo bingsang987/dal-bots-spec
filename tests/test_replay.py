@@ -200,3 +200,34 @@ def test_plan_keeps_placed_video_on_its_event():
     kw = dict(now_ms=_ms("2026-11-17T00:00"), since_ms=_ms("2026-10-01T00:00"))
     assert [(a.event["id"]) for a in replay.plan(evs, [r], placed={"v1": "a"}, **kw)] == ["a"]
     assert replay.plan(evs, [r], placed={"v1": "gone"}, **kw) == []
+
+
+# ── 긴 일정(노방종) ─────────────────────────────────────────────────────────
+def _long(i, s, e):
+    iso = lambda x: datetime.fromtimestamp(_ms(x) / 1000, KST).isoformat()
+    return {"id": i, "summary": "노방종", "start": iso(s), "end": iso(e), "description": ""}
+
+
+def test_long_span_ignores_normal_events():
+    assert replay.long_span(_ev("a", "2026-12-23 20:00")) is None
+    assert replay.long_span(_long("a", "2026-12-23 20:00", "2026-12-23 21:00")) is None
+    assert replay.long_span(_long("a", "2026-12-23 20:00", "2026-12-26 16:27")) is not None
+
+
+def test_plan_long_event_takes_middle_days():
+    """노방종 둘째 날 다시보기는 새 일정을 만들지 않고 긴 일정에, 끝난 뒤 다른 날 일정은 그대로."""
+    evs = [_long("L", "2026-12-23 20:00", "2026-12-26 16:27"), _ev("N", "2026-12-26 20:00")]
+    reps = [Replay("d23", "2026-12-23", "1부", None, None, 1), Replay("d24", "2026-12-24", "2부", None, None, 2),
+            Replay("d26", "2026-12-26", "삼국지", None, None, 3),
+            Replay("live", "2026-12-25", "3부", _ms("2026-12-25 18:00"), None, 4)]
+    acts = replay.plan(evs, reps, now_ms=_ms("2026-12-28 12:00"), since_ms=_ms("2026-12-01 00:00"))
+    got = {a.event["id"]: set(a.video_ids) for a in acts}
+    assert got == {"L": {"d23", "d24", "live"}, "N": {"d26"}}
+
+
+def test_plan_live_inside_long_event_goes_there():
+    """긴 일정 중간에 껐다 켠 방송은 그날 저녁 '방송 예정'이 아니라 긴 일정 몫."""
+    evs = [_long("L", "2026-12-26 20:00", "2026-12-27 11:23"), _ev("E", "2026-12-27 19:00")]
+    acts = replay.plan_live(evs, [_rec("2026-12-27 07:51", "2026-12-27 11:23", "아침공겜")],
+                            now_ms=_ms("2026-12-27 20:00"), since_ms=_ms("2026-12-01 00:00"))
+    assert [(a.event["id"], len(a.recs)) for a in acts] == [("L", 1)]
