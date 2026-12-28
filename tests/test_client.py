@@ -330,3 +330,44 @@ def test_guard_location_drops_single_char(monkeypatch):
     from dalwiki_client import client as C
     assert C._guard_location("A") is None and C._guard_location(" ") is None
     assert C._guard_location("AB") == "AB"
+
+
+# API 키가 없으면 쓰기를 멈춘다(조회·드라이런은 그대로)
+def _no_key(monkeypatch):
+    import requests
+    posts = []
+    monkeypatch.delenv("DRY_RUN", raising=False)
+    monkeypatch.delenv("DALWIKI_API_KEY", raising=False)
+    monkeypatch.setattr(dw, "DRY_RUN", False)
+    monkeypatch.setattr(dw, "API_KEY", "")
+    monkeypatch.setattr(dw, "_session", None)
+
+    def post(self, url, json=None, timeout=None):
+        posts.append((url.rsplit("/", 1)[1], self.headers.get("X-Api-Key")))
+        return _FakeResp(200, [] if url.endswith("/list") else {"id": "real"})
+
+    monkeypatch.setattr(requests.Session, "post", post)
+    return posts
+
+
+def test_writes_without_api_key_are_refused(monkeypatch):
+    posts = _no_key(monkeypatch)
+    for call in (lambda: dw.create_event(topic_id="T", summary="일정", start="2026-01-01T00:00:00Z",
+                                         end="2026-01-01T01:00:00Z"),
+                 lambda: dw.update_event("e1", summary="일정"),
+                 lambda: dw.delete_event("e1")):
+        with pytest.raises(dw.MissingApiKey):
+            call()
+    assert posts == []
+    assert dw.list_events("T") == []             # 조회는 된다
+    monkeypatch.setenv("DRY_RUN", "true")
+    assert dw.create_event(topic_id="T", summary="일정", start="2026-01-01T00:00:00Z",
+                           end="2026-01-01T01:00:00Z").startswith("dry-")
+
+
+def test_api_key_loaded_after_first_read_is_used(monkeypatch):
+    posts = _no_key(monkeypatch)
+    dw.list_events("T")
+    monkeypatch.setenv("DALWIKI_API_KEY", "k1")
+    assert dw.delete_event("e1") is True
+    assert posts == [("list", None), ("delete", "k1")]

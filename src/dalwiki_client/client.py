@@ -80,9 +80,22 @@ class ListFailed(DalWikiError):
         super().__init__(f"events/list 실패 topic={topic_id}{rng}: {st} {detail}".rstrip())
 
 
+class MissingApiKey(DalWikiError):
+    """DALWIKI_API_KEY 없이 쓰기(생성·수정·삭제)를 부름. 보통 스크립트가 봇의 .env 를 읽지 않은 것."""
+
+    def __init__(self, path: str):
+        self.path = path
+        super().__init__(f"DALWIKI_API_KEY 가 없어 쓰기를 멈춤({path}). "
+                         "봇 폴더의 .env 를 load_dotenv 로 먼저 읽을 것")
+
+
 def _is_dry_run() -> bool:
     """DRY_RUN 판정. 모듈 상수(import 시점) 또는 현재 환경변수 둘 중 하나라도 true면 true."""
     return DRY_RUN or os.environ.get("DRY_RUN", "false").lower() == "true"
+
+
+def _api_key() -> str:
+    return (API_KEY or os.environ.get("DALWIKI_API_KEY", "")).strip()
 
 
 def _get_session() -> requests.Session:
@@ -90,7 +103,8 @@ def _get_session() -> requests.Session:
     if _session is None:
         _session = requests.Session()
         _session.headers.update({"Content-Type": "application/json"})
-        key = API_KEY or os.environ.get("DALWIKI_API_KEY", "")
+    if "X-Api-Key" not in _session.headers:      # 첫 조회 뒤에 .env 를 읽는 스크립트도 키를 받도록 매번 확인
+        key = _api_key()
         if key:
             _session.headers["X-Api-Key"] = key
     return _session
@@ -102,6 +116,7 @@ def _post(path: str, body: dict, retries: int = 3):
 
     DRY_RUN이면 쓰기 엔드포인트만 가짜 응답(`dry-…` id)을 돌려주고, `_READ_ONLY_PATHS`에
     속한 조회 엔드포인트는 실제로 호출한다.
+    API 키가 없으면 쓰기는 보내지 않고 MissingApiKey 를 던진다(조회는 그대로).
 
     Returns:
         ({"status": int, "body": <json|None>}) on completion.
@@ -112,6 +127,9 @@ def _post(path: str, body: dict, retries: int = 3):
         _dry_run_counter += 1
         logger.info(f"[DRY-RUN] POST {path} {body}")
         return {"status": 200, "body": {"id": f"dry-{int(time.time())}-{_dry_run_counter}"}}
+
+    if path not in _READ_ONLY_PATHS and not _api_key():
+        raise MissingApiKey(path)
 
     url = f"{API_BASE}{path}"
     session = _get_session()
